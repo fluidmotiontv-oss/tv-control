@@ -1,0 +1,102 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "A media project like 'Super Puff'",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "status": { "type": "string", "enum": ["idle", "processing", "completed", "error"] },
+        "pipelineStage": { "type": "string", "enum": ["asset-generation", "rendering", "final-mix"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "ownerId": { "type": "string" }
+      },
+      "required": ["id", "name", "status", "ownerId"]
+    },
+    "Asset": {
+      "title": "Asset",
+      "description": "A generated visual asset (frame, animation block)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "projectId": { "type": "string" },
+        "type": { "type": "string", "enum": ["frame", "animation", "background"] },
+        "url": { "type": "string" },
+        "metadata": { "type": "object" },
+        "status": { "type": "string", "enum": ["queued", "generating", "ready", "failed"] },
+        "order": { "type": "number", "description": "Display order for the queue" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "projectId", "type", "status"]
+    },
+    "AudioTask": {
+      "title": "AudioTask",
+      "description": "An audio generation task (voice, music)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "projectId": { "type": "string" },
+        "prompt": { "type": "string" },
+        "tuning": { "type": "string", "description": "e.g., 432Hz harmonic" },
+        "status": { "type": "string", "enum": ["queued", "processing", "ready", "failed"] },
+        "audioUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "projectId", "prompt", "status"]
+    },
+    "PipelineLog": {
+      "title": "PipelineLog",
+      "description": "Telemetry and execution logs",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "projectId": { "type": "string" },
+        "level": { "type": "string", "enum": ["info", "warn", "error", "debug"] },
+        "message": { "type": "string" },
+        "source": { "type": "string", "description": "e.g., cartoon-generator, audio-engine" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "level", "message", "source", "timestamp"]
+    },
+    "BankAsset": {
+      "title": "BankAsset",
+      "description": "Scraped metadata from mobile/local files for the sovereign bank",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "fileName": { "type": "string" },
+        "filePath": { "type": "string" },
+        "fileSize": { "type": "number" },
+        "mimeType": { "type": "string" },
+        "metadata": { "type": "object" },
+        "scrapedAt": { "type": "string", "format": "date-time" },
+        "ownerId": { "type": "string" }
+      },
+      "required": ["id", "fileName", "filePath", "ownerId"]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": "Project",
+      "description": "Media projects"
+    },
+    "/projects/{projectId}/assets/{assetId}": {
+      "schema": "Asset",
+      "description": "Visual assets for a project"
+    },
+    "/projects/{projectId}/audioTasks/{taskId}": {
+      "schema": "AudioTask",
+      "description": "Audio generation tasks for a project"
+    },
+    "/logs/{logId}": {
+      "schema": "PipelineLog",
+      "description": "Global pipeline telemetry"
+    },
+    "/bank_assets/{assetId}": {
+      "schema": "BankAsset",
+      "description": "Sovereign bank assets metadata"
+    }
+  }
+}

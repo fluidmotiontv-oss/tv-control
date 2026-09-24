@@ -1,0 +1,147 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == "fluidmotiontv@gmail.com" && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(data) {
+      return data.ownerId == request.auth.uid;
+    }
+
+    // --- Validation Helpers ---
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['id', 'name', 'status', 'ownerId']) &&
+             data.keys().hasOnly(['id', 'name', 'status', 'pipelineStage', 'ownerId', 'createdAt', 'updatedAt']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.name is string && data.name.size() <= 256 &&
+             data.status in ['idle', 'processing', 'completed', 'error'] &&
+             (data.pipelineStage == null || data.pipelineStage in ['asset-generation', 'rendering', 'final-mix']) &&
+             data.ownerId == request.auth.uid;
+    }
+
+    function isValidAsset(data) {
+      return data.keys().hasAll(['id', 'projectId', 'type', 'status']) &&
+             data.keys().hasOnly(['id', 'projectId', 'type', 'url', 'metadata', 'status', 'order', 'createdAt']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.projectId is string && data.projectId.size() <= 128 &&
+             data.type in ['frame', 'animation', 'background'] &&
+             data.status in ['queued', 'generating', 'ready', 'failed'] &&
+             (data.order == null || data.order is number);
+    }
+
+    function isValidAudioTask(data) {
+      return data.keys().hasAll(['id', 'projectId', 'prompt', 'status']) &&
+             data.keys().hasOnly(['id', 'projectId', 'prompt', 'tuning', 'status', 'audioUrl', 'createdAt']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.projectId is string && data.projectId.size() <= 128 &&
+             data.prompt is string && data.prompt.size() <= 1000 &&
+             data.status in ['queued', 'processing', 'ready', 'failed'];
+    }
+
+    function isValidLog(data) {
+      return data.keys().hasAll(['id', 'level', 'message', 'source', 'timestamp']) &&
+             data.keys().hasOnly(['id', 'projectId', 'level', 'message', 'source', 'timestamp']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.level in ['info', 'warn', 'error', 'debug'] &&
+             data.message is string && data.message.size() <= 5000 &&
+             data.source is string && data.source.size() <= 256;
+    }
+
+    function isValidBankAsset(data) {
+      return data.keys().hasAll(['id', 'fileName', 'filePath', 'ownerId']) &&
+             data.keys().hasOnly(['id', 'fileName', 'filePath', 'fileSize', 'mimeType', 'metadata', 'scrapedAt', 'ownerId']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.fileName is string && data.fileName.size() <= 512 &&
+             data.filePath is string && data.filePath.size() <= 1024 &&
+             data.ownerId == request.auth.uid;
+    }
+
+    // --- Match Blocks ---
+
+    match /projects/{projectId} {
+      allow get: if isSignedIn() && (isOwner(existing()) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      
+      allow create: if isEmailVerified() && isValidProject(incoming());
+      
+      allow update: if isEmailVerified() && (isOwner(existing()) || isAdmin()) && 
+                    isValidProject(incoming()) &&
+                    incoming().ownerId == existing().ownerId &&
+                    incoming().id == existing().id;
+                    
+      allow delete: if isEmailVerified() && (isOwner(existing()) || isAdmin());
+
+      match /assets/{assetId} {
+        allow get: if isSignedIn() && (get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() && (get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid || isAdmin());
+        
+        allow create: if isEmailVerified() && isValidAsset(incoming()) &&
+                      get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+        
+        allow update: if isEmailVerified() && (get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid || isAdmin()) &&
+                      isValidAsset(incoming()) &&
+                      incoming().projectId == existing().projectId;
+                      
+        allow delete: if isEmailVerified() && (get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid || isAdmin());
+      }
+
+      match /audioTasks/{taskId} {
+        allow get: if isSignedIn() && (get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() && (get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid || isAdmin());
+        
+        allow create: if isEmailVerified() && isValidAudioTask(incoming()) &&
+                      get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+        
+        allow update: if isEmailVerified() && (get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid || isAdmin()) &&
+                      isValidAudioTask(incoming()) &&
+                      incoming().projectId == existing().projectId;
+                      
+        allow delete: if isEmailVerified() && (get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid || isAdmin());
+      }
+    }
+
+    match /logs/{logId} {
+      allow read: if isAdmin() || (isSignedIn() && (resource.data.projectId == null || exists(/databases/$(database)/documents/projects/$(resource.data.projectId))));
+      allow create: if isSignedIn() && isValidLog(incoming());
+    }
+
+    match /bank_assets/{assetId} {
+      allow read: if isSignedIn() && (isOwner(existing()) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isEmailVerified() && isValidBankAsset(incoming());
+      allow update: if isEmailVerified() && (isOwner(existing()) || isAdmin()) && isValidBankAsset(incoming());
+      allow delete: if isEmailVerified() && (isOwner(existing()) || isAdmin());
+    }
+  }
+}

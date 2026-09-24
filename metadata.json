@@ -1,0 +1,8 @@
+{
+  "name": "FluidmotionTV Control Center",
+  "description": "Multi-modal media pipeline orchestrator for cartoon and audio generation. The fluid motion of the future.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
